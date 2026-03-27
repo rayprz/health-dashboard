@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>Health Dashboard</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<link rel="stylesheet" href="/static/css/style.css"/>
+</head>
+<body>
+
+<!-- SETUP WIZARD -->
+<div id="wizard" class="modal-overlay">
+  <div class="modal wide-modal">
+    <div class="modal-icon">🏠</div>
+    <h2 id="wiz-title">Configura tu Dashboard</h2>
+    <p id="wiz-sub" class="muted">Agrega los usuarios que usarán el dashboard</p>
+
+    <div id="wiz-users" class="wiz-users"></div>
+
+    <div id="wiz-form" class="wiz-form">
+      <div class="form-row">
+        <div class="field"><label class="field-label">Nombre</label><input id="wiz-name" placeholder="Ej: Ray" autocomplete="off"/></div>
+        <div class="field"><label class="field-label">Dispositivo</label><select id="wiz-device">
+          <option value="oura">Oura Ring</option>
+          <option value="ultrahuman">Ultrahuman Ring</option>
+        </select></div>
+        <div class="field"><label class="field-label">Avatar</label><select id="wiz-avatar">
+          <option>🏃</option><option>🧘</option><option>💪</option><option>🏄</option>
+          <option>🚴</option><option>🏊</option><option>⛹️</option><option>🧗</option>
+        </select></div>
+      </div>
+      <div class="form-row">
+        <div class="field"><label class="field-label">🌙 Meta de sueño (horas/noche)</label><input id="wiz-sleep" type="number" value="8" min="5" max="12" step="0.5"/></div>
+        <div class="field"><label class="field-label">👟 Meta de pasos (por día)</label><input id="wiz-steps" type="number" value="10000" min="3000" max="30000" step="1000"/></div>
+        <button class="btn btn-primary btn-add" onclick="addUser()">+ Agregar</button>
+      </div>
+    </div>
+
+    <div id="wiz-token-section" class="hidden">
+      <h3 class="mt-16">🔗 Conectar Oura</h3>
+      <p class="muted small">
+        Token de <a href="https://cloud.ouraring.com/personal-access-tokens" target="_blank">cloud.ouraring.com</a>
+      </p>
+      <div class="form-row">
+        <select id="wiz-token-user"></select>
+        <input id="wiz-token" type="password" placeholder="Token de Oura…"/>
+        <button class="btn btn-primary" onclick="saveUserToken()">Conectar</button>
+      </div>
+      <div class="err" id="wiz-token-err"></div>
+    </div>
+
+    <button class="btn btn-accent btn-lg mt-16" id="wiz-done-btn" onclick="finishWizard()" style="display:none">
+      🚀 Ir al Dashboard
+    </button>
+  </div>
+</div>
+
+<!-- HEADER -->
+<header>
+  <div class="header-left">
+    <div class="logo">❤️ Health Dashboard</div>
+    <div class="sub" id="sync-sub"></div>
+  </div>
+  <div class="header-right">
+    <div class="filter-group">
+      <label>👤</label>
+      <select id="filter-user" onchange="loadDash()">
+        <option value="all">Todos</option>
+      </select>
+    </div>
+    <div class="filter-group">
+      <label>📅</label>
+      <select id="filter-days" onchange="loadDash()">
+        <option value="7">7 días</option>
+        <option value="14">14 días</option>
+        <option value="30" selected>30 días</option>
+        <option value="60">60 días</option>
+        <option value="90">90 días</option>
+      </select>
+    </div>
+    <button class="btn btn-primary" id="sync-btn" onclick="syncAll()">⟳ Sync</button>
+    <button class="btn btn-ghost" onclick="openSettings()">⚙</button>
+  </div>
+</header>
+
+<!-- WEEKLY RANKING -->
+<section id="sec-ranking" class="section hidden">
+  <h2 class="section-title">🏆 Ranking Semanal</h2>
+  <div class="ranking-grid" id="ranking-grid"></div>
+</section>
+
+<!-- STREAKS -->
+<section id="sec-streaks" class="section hidden">
+  <h2 class="section-title">🔥 Rachas Activas</h2>
+  <div class="streaks-grid" id="streaks-grid"></div>
+</section>
+
+<!-- SUMMARY CARDS -->
+<section class="cards" id="cards-grid"></section>
+
+<!-- CHARTS -->
+<main class="grid" id="dash" style="display:none">
+  <div class="widget"><div class="w-head"><span class="w-title">😴 Score de Sueño</span></div><div class="chart-wrap"><canvas id="ch-sleep"></canvas></div></div>
+  <div class="widget"><div class="w-head"><span class="w-title">💤 Horas de Sueño</span></div><div class="chart-wrap"><canvas id="ch-hours"></canvas></div></div>
+  <div class="widget"><div class="w-head"><span class="w-title">🌙 Fases del Sueño</span></div><div class="chart-wrap"><canvas id="ch-stages"></canvas></div></div>
+  <div class="widget"><div class="w-head"><span class="w-title">📊 Deuda de Sueño</span></div><div class="chart-wrap"><canvas id="ch-debt"></canvas></div></div>
+  <div class="widget"><div class="w-head"><span class="w-title">⚡ Readiness</span></div><div class="chart-wrap"><canvas id="ch-ready"></canvas></div></div>
+  <div class="widget"><div class="w-head"><span class="w-title">🌡️ Temperatura Corporal</span></div><div class="chart-wrap"><canvas id="ch-temp"></canvas></div></div>
+  <div class="widget"><div class="w-head"><span class="w-title">👟 Pasos Diarios</span></div><div class="chart-wrap"><canvas id="ch-steps"></canvas></div></div>
+  <div class="widget"><div class="w-head"><span class="w-title">🫁 SpO2 / Oxígeno</span></div><div class="chart-wrap"><canvas id="ch-spo2"></canvas></div></div>
+  <div class="widget"><div class="w-head"><span class="w-title">💓 HRV</span></div><div class="chart-wrap"><canvas id="ch-hrv"></canvas></div></div>
+  <div class="widget"><div class="w-head"><span class="w-title">🫀 FC en Reposo</span></div><div class="chart-wrap"><canvas id="ch-rhr"></canvas></div></div>
+  <div class="widget wide"><div class="w-head"><span class="w-title">🏃 Actividad por Intensidad</span></div><div class="chart-wrap"><canvas id="ch-act"></canvas></div></div>
+</main>
+
+<!-- SETTINGS MODAL -->
+<div id="settings-modal" class="modal-overlay hidden">
+  <div class="modal wide-modal">
+    <div class="modal-header">
+      <h2>⚙ Configuración</h2>
+      <button class="btn-close" onclick="closeSettings()">✕</button>
+    </div>
+    <div id="settings-users"></div>
+    <div class="mt-16">
+      <h3>Agregar Usuario</h3>
+      <div class="form-row mt-8">
+        <input id="set-name" placeholder="Nombre"/>
+        <select id="set-device"><option value="oura">Oura</option><option value="ultrahuman">Ultrahuman</option></select>
+        <select id="set-avatar"><option>🏃</option><option>🧘</option><option>💪</option><option>🏄</option></select>
+        <button class="btn btn-primary" onclick="addUserFromSettings()">+ Agregar</button>
+      </div>
+    </div>
+    <div class="mt-16">
+      <h3>📤 Subir CSV (Ultrahuman)</h3>
+      <p class="muted small">Exporta datos desde la app Ultrahuman y súbelos aquí</p>
+      <div class="form-row mt-8">
+        <select id="csv-user"></select>
+        <input type="file" id="csv-file" accept=".csv"/>
+        <button class="btn btn-primary" onclick="uploadCSV()">Subir</button>
+      </div>
+      <div id="csv-msg" class="err"></div>
+    </div>
+  </div>
+</div>
+
+<div class="center-msg" id="empty">
+  <div class="icon">📊</div>
+  <h3>Sin datos aún</h3>
+  <p>Sincroniza tu Oura o sube un CSV de Ultrahuman desde ⚙ Configuración.</p>
+</div>
+
+<script src="/static/js/app.js"></script>
+</body>
+</html>

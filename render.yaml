@@ -1,0 +1,17 @@
+services:
+  - type: web
+    name: health-dashboard
+    runtime: python
+    buildCommand: pip install -r requirements.txt
+    startCommand: gunicorn app:app --bind 0.0.0.0:$PORT
+    envVars:
+      - key: TOKEN_SECRET
+        generateValue: true
+      - key: PYTHON_VERSION
+        value: "3.11.0"
+      - key: RENDER_DISK_PATH
+        value: /opt/render/project/src/data
+    disk:
+      name: health-data
+      mountPath: /opt/render/project/src/data
+      sizeGB: 1
